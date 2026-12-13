@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+python-multipart
+torch
+diffusers>=0.31
+transformers>=4.44
+accelerate
+safetensors
+opencv-python
+pillow
+numpy

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#101318;--panel:#181d25;--line:#2a313c;--ink:#eef1f5;--muted:#8d98a8;--ember:#ff7a45;--teal:#3ddbd0}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Bricolage Grotesque",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:18px 24px 12px;display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em}
+h1 span{color:var(--ember)}
+#tools{display:flex;flex-wrap:wrap;gap:8px}
+#tools button{background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:8px 15px;font:inherit;font-size:14px;cursor:pointer}
+#tools button.on{background:var(--ember);border-color:var(--ember);color:#1a0d06;font-weight:600}
+main{display:grid;grid-template-columns:300px 1fr 1fr;gap:14px;padding:16px 24px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.panel[hidden],[data-f][hidden]{display:none}
+#blurb{margin:0 0 14px;color:var(--muted);font-size:14px;line-height:1.45}
+[data-f]{margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
+textarea,select,input[type=range]{width:100%;font:inherit;color:var(--ink);background:#0e1116;border:1px solid var(--line);border-radius:8px;padding:9px}
+input[type=range]{padding:0;accent-color:var(--ember)}
+.row{display:flex;gap:12px;flex-wrap:wrap;font-size:14px}
+.row label{display:inline-flex;gap:5px;align-items:center;color:var(--ink);margin:0}
+button.main{width:100%;padding:12px;border:0;border-radius:9px;background:var(--teal);color:#06211f;font:inherit;font-weight:700;cursor:pointer}
+button.main:disabled{opacity:.5;cursor:wait}
+button.sec,a.sec,label.sec{display:inline-block;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.bar input[type=range]{width:110px}
+#stage{height:min(62vh,560px);display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#0e1116 0 25%,#12161c 0 50%) 0 0/20px 20px;border-radius:8px;overflow:hidden}
+#wrap{background:repeating-linear-gradient(45deg,#2a313c 0 6px,#181d25 6px 12px)}
+#inner{position:relative;line-height:0}
+canvas{display:block;touch-action:none;cursor:crosshair;background:#fff}
+#paint{position:absolute;left:0;top:0;background:transparent;opacity:.6}
+#hint{color:var(--muted);font-size:14px;text-align:center;padding:20px}
+#resBox{height:min(62vh,560px);display:flex;align-items:center;justify-content:center;background:#0e1116;border-radius:8px;overflow:hidden}
+#resBox img{max-width:100%;max-height:100%}
+.prog{height:6px;background:var(--line);border-radius:3px;margin:12px 0 8px;overflow:hidden}
+#pbar{height:100%;width:0;background:var(--ember);transition:width .3s}
+#status{font-size:14px;color:var(--muted);min-height:20px}
+.hint{font-size:12px;color:var(--muted);margin:8px 0 0}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>Image <span>Studio</span></h1><nav id="tools" aria-label="Tools"></nav></header>
+<main>
+  <section class="panel">
+    <p id="blurb"></p>
+    <div data-f="prompt"><label for="prompt">Prompt <span id="req"></span></label><textarea id="prompt" rows="3" placeholder="e.g. a cozy cabin in a snowy forest at dusk"></textarea></div>
+    <div data-f="style"><label for="style">Style</label><select id="style"></select></div>
+    <div data-f="sides"><label>Extend</label><div class="row">
+      <label><input type="checkbox" name="side" value="left" checked>Left</label><label><input type="checkbox" name="side" value="right" checked>Right</label>
+      <label><input type="checkbox" name="side" value="top">Top</label><label><input type="checkbox" name="side" value="bottom">Bottom</label></div></div>
+    <div data-f="strength"><label for="strength">Strength <output id="strengthV"></output></label><input type="range" id="strength" min="0.3" max="1" step="0.05"></div>
+    <div data-f="steps"><label for="steps">Steps <output id="stepsV"></output></label><input type="range" id="steps" step="1"></div>
+    <button class="main" id="go">Generate</button>
+    <p class="hint" id="eta"></p>
+  </section>
+  <section class="panel" id="inPanel">
+    <div class="bar">
+      <label class="sec" style="margin:0;cursor:pointer">Upload image<input type="file" id="file" accept="image/*" hidden></label>
+      <span data-f="brush" class="bar" style="margin:0"><input type="range" id="brush" min="4" max="80" value="24" aria-label="Brush size"><label style="margin:0;color:var(--ink)"><input type="checkbox" id="erase"> Eraser</label><button class="sec" id="clear">Clear</button></span>
+    </div>
+    <div id="stage"><div id="wrap"><div id="inner"><canvas id="base" width="512" height="512"></canvas><canvas id="paint" width="512" height="512"></canvas></div></div></div>
+    <p id="hint"></p>
+  </section>
+  <section class="panel">
+    <div id="resBox"><span class="hint">Your result appears here</span></div>
+    <div class="prog"><div id="pbar"></div></div>
+    <div id="status"></div>
+    <a class="sec" id="dl" download="result.png" hidden>Download PNG</a>
+  </section>
+</main>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const base=$("#base"), paint=$("#paint"), bx=base.getContext("2d");
+let M={}, mode, cfg, drawing=false, last=null, hasImg=false;
+const msg=t=>$("#status").textContent=t;
+
+async function init(){
+  const r=await (await fetch("/api/modes")).json(); M=r.modes;
+  $("#style").innerHTML=r.styles.map(s=>`<option>${s}</option>`).join("");
+  $("#tools").innerHTML=Object.entries(M).map(([id,m])=>`<button data-id="${id}">${m.label}</button>`).join("");
+  $("#tools").onclick=e=>e.target.dataset.id&&pick(e.target.dataset.id);
+  pick("text2img");
+}
+function pick(id){
+  mode=id; cfg=M[id]; hasImg=false;
+  $$("#tools button").forEach(b=>b.classList.toggle("on",b.dataset.id==id));
+  $("#blurb").textContent=cfg.blurb; $("#eta").textContent="Expect about "+cfg.eta+" on a CPU (first run also downloads the model).";
+  $$("[data-f]").forEach(f=>f.hidden=!cfg.fields.includes(f.dataset.f));
+  $("#req").textContent=cfg.prompt=="required"?"(required)":"(optional)";
+  const [d,lo,hi]=cfg.steps; Object.assign($("#steps"),{min:lo,max:hi,value:d}); $("#stepsV").value=d;
+  $("#strength").value=cfg.strength||0.6; $("#strengthV").value=$("#strength").value;
+  $("#inPanel").hidden=cfg.input=="none"; paint.hidden=cfg.input!="image+mask";
+  if(cfg.input=="sketch"){setCanvas(512,512);bx.fillStyle="#fff";bx.fillRect(0,0,512,512);hasImg=true;$("#hint").textContent="Draw with the brush, or upload a sketch."}
+  else{setCanvas(512,512);bx.clearRect(0,0,512,512);$("#hint").textContent=cfg.input=="image+mask"?"Upload an image, then paint over the area to replace.":"Upload an image to begin."}
+}
+function setCanvas(w,h){base.width=paint.width=w;base.height=paint.height=h;paint.getContext("2d").clearRect(0,0,w,h);layout()}
+function layout(){
+  const st=$("#stage"), sd=mode=="outpaint"?$$("[name=side]:checked").map(x=>x.value):[];
+  const l=sd.includes("left")?.5:0, r=sd.includes("right")?.5:0, t=sd.includes("top")?.5:0, b=sd.includes("bottom")?.5:0;
+  const s=Math.min((st.clientWidth-24)/(base.width*(1+l+r)),(st.clientHeight-24)/(base.height*(1+t+b)),1);
+  const w=base.width*s, h=base.height*s;
+  for(const c of [base,paint]){c.style.width=w+"px";c.style.height=h+"px"}
+  $("#wrap").style.padding=`${h*t}px ${w*r}px ${h*b}px ${w*l}px`;
+}
+addEventListener("resize",layout);
+$$("[name=side]").forEach(c=>c.onchange=layout);
+$("#steps").oninput=e=>$("#stepsV").value=e.target.value;
+$("#strength").oninput=e=>$("#strengthV").value=e.target.value;
+
+$("#file").onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  const bmp=await createImageBitmap(f), s=Math.min(1,1024/Math.max(bmp.width,bmp.height));
+  setCanvas(Math.round(bmp.width*s),Math.round(bmp.height*s));
+  bx.drawImage(bmp,0,0,base.width,base.height); hasImg=true; e.target.value=""; $("#hint").textContent="";
+};
+function pos(e,c){const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]}
+function stroke(c,a,b){
+  const x=c.getContext("2d"), er=$("#erase").checked;
+  x.lineCap=x.lineJoin="round"; x.lineWidth=+$("#brush").value;
+  x.globalCompositeOperation=(er&&c===paint)?"destination-out":"source-over";
+  x.strokeStyle=c===paint?"#ff7a45":(er?"#fff":"#000");
+  x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.stroke();
+}
+for(const c of [base,paint]){
+  c.onpointerdown=e=>{if(!cfg.fields.includes("brush")||!hasImg)return;drawing=true;c.setPointerCapture(e.pointerId);last=pos(e,c);stroke(c,last,last)};
+  c.onpointermove=e=>{if(!drawing)return;const p=pos(e,c);stroke(c,last,p);last=p};
+  c.onpointerup=c.onpointercancel=()=>drawing=false;
+}
+$("#clear").onclick=()=>{ if(mode=="sketch"){bx.globalCompositeOperation="source-over";bx.fillStyle="#fff";bx.fillRect(0,0,base.width,base.height)} else paint.getContext("2d").clearRect(0,0,paint.width,paint.height) };
+
+const blob=c=>new Promise(r=>c.toBlob(r,"image/png"));
+async function maskBlob(){
+  const t=document.createElement("canvas"); t.width=paint.width; t.height=paint.height;
+  const x=t.getContext("2d"); x.drawImage(paint,0,0); x.globalCompositeOperation="source-in"; x.fillStyle="#fff"; x.fillRect(0,0,t.width,t.height);
+  const o=document.createElement("canvas"); o.width=t.width; o.height=t.height;
+  const y=o.getContext("2d"); y.fillStyle="#000"; y.fillRect(0,0,o.width,o.height); y.drawImage(t,0,0);
+  return blob(o);
+}
+$("#go").onclick=async()=>{
+  const p=$("#prompt").value.trim();
+  if(cfg.prompt=="required"&&!p) return msg("Write a prompt first.");
+  if(cfg.input!="none"&&!hasImg) return msg("Upload an image first.");
+  $("#go").disabled=true; $("#dl").hidden=true; $("#pbar").style.width="0";
+  try{
+    const f=new FormData();
+    f.append("mode",mode); f.append("prompt",p); f.append("steps",$("#steps").value); f.append("strength",$("#strength").value); f.append("style",$("#style").value);
+    f.append("sides",$$("[name=side]:checked").map(x=>x.value).join(","));
+    if(cfg.input!="none") f.append("image",await blob(base),"in.png");
+    if(cfg.input=="image+mask") f.append("mask",await maskBlob(),"mask.png");
+    const r=await fetch("/api/generate",{method:"POST",body:f});
+    if(!r.ok) throw new Error((await r.json()).detail||"Request failed");
+    const {job_id}=await r.json();
+    for(;;){
+      const j=await (await fetch("/api/job/"+job_id)).json();
+      $("#pbar").style.width=(j.progress*100)+"%"; msg(j.message||j.status);
+      if(j.status=="error") throw new Error(j.message);
+      if(j.status=="done"){
+        $("#resBox").innerHTML=""; const im=new Image(); im.src=j.image; $("#resBox").append(im);
+        $("#dl").href=j.image; $("#dl").download=mode+".png"; $("#dl").hidden=false; msg(`Done in ${j.seconds}s`); break;
+      }
+      await new Promise(r=>setTimeout(r,800));
+    }
+  }catch(e){msg("Error: "+e.message)}
+  $("#go").disabled=false;
+};
+init();
+</script>
+</body>
+</html>
